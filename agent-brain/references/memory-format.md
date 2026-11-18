@@ -76,7 +76,8 @@ conditions. The helper can
 create that register with `publish mistakes.md --expected-sha missing` for older
 brains; `init` deliberately leaves existing brains unchanged.
 
-A curated lesson contains:
+Give each register lesson a `## <lesson-id>` heading. Search uses these headings
+to keep matches within a single lesson. A curated lesson contains:
 
 - **ID and state:** a stable descriptive ID; active or superseded.
 - **Scope/trigger:** the project, platform, version, or situation where it applies.

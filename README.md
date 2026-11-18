@@ -45,6 +45,7 @@ existing brain's identity before rebinding shared memory pointers.
 Codex:
 
 ```text
+Show me my brain and my saved projects.
 Use $agent-brain to resume Project Lantern.
 Use $agent-brain to save a handoff for what we finished today.
 Remember that this preference applies only to Project Lantern.
@@ -58,6 +59,12 @@ With the bootstrap installed, agents are instructed to retrieve relevant memory
 at substantive project starts and save useful milestones. They still need file
 access and must actually execute the write; this is not background chat logging.
 Other harnesses can read the same `SKILL.md` and point to the same brain.
+
+From the installed skill folder, `python scripts/brain.py show` lists the active
+folder, start page, and project overview paths. Search checks each lesson in the
+mistakes register separately. With `--include-pending`, recent matching handoffs
+appear alongside curated notes. Use `read <note> --full` when editing a note;
+a shortened preview has no publishable revision hash.
 
 The brain contains:
 

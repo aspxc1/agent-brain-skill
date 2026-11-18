@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 
 from brain import atomic_write, require_brain
 
@@ -45,6 +46,49 @@ If the brain is unavailable, continue the task and report any unsaved handoff.
             raise ValueError('Reversed Agent Brain bootstrap markers.')
         return current[:start] + block + current[finish:]
     return current + ('\n\n' if current and not current.endswith('\n\n') else '') + block + '\n'
+
+
+def plan_bootstraps(rule_paths, selected, old, dest, brain):
+    requested = {rule_paths[name] for name in selected}
+    recorded = {Path(value) for value in old.get('bootstrap_paths', [])}
+    candidates = requested | recorded
+    if old and 'bootstrap_paths' not in old:
+        # Earlier manifests omitted paths. Inspect the configured locations for
+        # blocks belonging to this installation before upgrading the manifest.
+        candidates.update(rule_paths.values())
+    managed = []
+    updates = []
+    for path in sorted(candidates):
+        if not path.is_absolute() or path.name not in ('AGENTS.md', 'CLAUDE.md'):
+            raise ValueError(f'Unexpected managed bootstrap path: {path}')
+        if path.is_symlink():
+            if path in requested or path in recorded:
+                raise ValueError(f'Bootstrap target is a symlink; review it manually: {path}')
+            continue
+        current = path.read_text(encoding='utf-8') if path.exists() else ''
+        if path not in requested:
+            if BEGIN not in current and END not in current:
+                continue  # Respect a manually removed block.
+            if path not in recorded and str(dest / 'SKILL.md') not in current:
+                continue
+        updated = bootstrap_text(current, dest, brain)
+        managed.append(str(path))
+        if current != updated:
+            updates.append((path, current, updated))
+    return managed, updates
+
+
+def write_resources(directory, desired, hashes, brain, manifest):
+    for relative, content in desired.items():
+        target = safe_destination(directory, relative)
+        if target.is_file() and sha(target) == hashes[relative]:
+            continue
+        atomic_write(target, content)
+        if sha(target) != hashes[relative]:
+            raise OSError(f'Installed resource failed verification: {relative}')
+    atomic_write(safe_destination(directory, 'brain.local.json'),
+                 json.dumps({'root': str(brain)}, indent=2) + '\n')
+    atomic_write(safe_destination(directory, 'install.local.json'), json.dumps(manifest, indent=2) + '\n')
 
 
 def main():
@@ -93,24 +137,23 @@ def main():
         rule_paths = {'codex': codex_home / 'AGENTS.md',
                       'opencode': config_home / 'opencode' / 'AGENTS.md',
                       'claude': home / '.claude' / 'CLAUDE.md'}
-        updates = []
-        for harness in dict.fromkeys(args.bootstrap):
-            path = rule_paths[harness]
-            if path.is_symlink():
-                raise ValueError(f'Bootstrap target is a symlink; review it manually: {path}')
-            current = path.read_text(encoding='utf-8') if path.exists() else ''
-            updated = bootstrap_text(current, dest, brain)
-            if current != updated:
-                updates.append((path, current, updated))
+        managed, updates = plan_bootstraps(rule_paths, args.bootstrap, old, dest, brain)
         report = {'skill': str(dest), 'brain': str(brain), 'brain_id': brain_id, 'files': len(files),
-                  'bootstrap_updates': [str(x[0]) for x in updates], 'dry_run': args.dry_run}
+                  'bootstrap_paths': managed, 'bootstrap_updates': [str(x[0]) for x in updates],
+                  'dry_run': args.dry_run}
         if not args.dry_run:
-            for src in files:
-                target = safe_destination(dest, src.relative_to(SOURCE))
-                atomic_write(target, desired[src.relative_to(SOURCE).as_posix()])
-            atomic_write(safe_destination(dest, 'brain.local.json'), json.dumps({'root': str(brain)}, indent=2) + '\n')
-            atomic_write(manifest_path, json.dumps({'root': str(brain), 'brain_id': brain_id, 'source': str(SOURCE),
-                         'files': desired_hashes}, indent=2) + '\n')
+            manifest = {'root': str(brain), 'brain_id': brain_id, 'source': str(SOURCE),
+                        'files': desired_hashes, 'bootstrap_paths': managed}
+            if old:
+                write_resources(dest, desired, desired_hashes, brain, manifest)
+            else:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with TemporaryDirectory(dir=dest.parent, prefix='.agent-brain-install-') as workspace:
+                    staged = Path(workspace) / 'package'
+                    write_resources(staged, desired, desired_hashes, brain, manifest)
+                    if dest.exists():
+                        dest.rmdir()  # Only a pre-existing empty target can be claimed.
+                    staged.rename(dest)
             for path, current, updated in updates:
                 if current:
                     backup = path.with_name(path.name + '.agent-brain.bak')

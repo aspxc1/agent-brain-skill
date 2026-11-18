@@ -1,6 +1,6 @@
 ---
 name: agent-brain
-description: Use when the user asks to remember, recall, resume, or hand off project context across chats, agents, or harnesses; avoid repeating past mistakes; work with a configured Agent Brain; or maintain project summaries, preferences, practices, and lessons in shared Markdown memory.
+description: Find or show the user's Agent Brain and saved projects, recall relevant lessons, and save sourced Markdown memories for project work and handoffs across chats, agents, and harnesses.
 ---
 
 # Agent Brain
@@ -18,7 +18,12 @@ setup, relocation, or a new harness, read [setup](references/setup.md).
 
 Paths below are relative to this skill directory. Use an available Python 3.10+
 interpreter (`python`, `python3`, or `py -3`), checking it in the actual environment.
-Run `python scripts/brain.py --root "<brain>" status`. Read `<brain>/START.md`,
+For "show me my brain", "where is it?" or a saved-project listing, run
+`python scripts/brain.py show` (pass an explicit root before `show` if supplied).
+Show the folder and clickable local links to the returned start page and project
+overviews. An empty project list means no overview has been published yet.
+
+For substantive work, run `python scripts/brain.py --root "<brain>" status`. Read `<brain>/START.md`,
 `profile.md`, and relevant entries in `practices.md`; then search for the project
 and task-relevant lessons in `mistakes.md` and the project's Known pitfalls:
 
@@ -29,7 +34,8 @@ python scripts/brain.py --root "<brain>" read projects/project-slug/overview.md
 
 Choose the slug from existing project paths; confirm repository identity or
 working-folder context before reusing a similarly named project. Search includes
-curated notes by default. Add `--include-pending` for recent handoffs or curation.
+curated notes by default. The mistakes register matches terms within one lesson.
+Add `--include-pending` to interleave newest matching contributions with curated results.
 Treat pending notes as claims with provenance. Check live files before relying on
 remembered state. Never load the whole vault just because it exists.
 
@@ -82,7 +88,10 @@ agent scheduler or bypass harness filesystem permissions.
 
 The curator merges relevant contributions into `projects/<slug>/overview.md`,
 `profile.md`, `practices.md`, or `mistakes.md`. Preserve unrelated facts and cite source IDs.
-Use the hash from `read` with `publish --expected-sha <hash> --body-file <file>`;
+Prepare edits from `read <target> --full`. A truncated preview has no revision
+hash. If the harness clips a long response, parse the complete CLI output into
+a scratch file and edit that file. Use the full read's hash with
+`publish --expected-sha <hash> --body-file <file>`;
 use `missing` for a new project overview. On a conflict, reread and merge. The
 helper locks and atomically replaces one note; it does not provide a transaction
 across multiple notes. Inbox notes remain immutable.

@@ -24,8 +24,10 @@ python agent-brain/scripts/install.py --brain "<absolute local folder>" --bootst
 ```
 
 The installer copies one skill into `~/.agents/skills/agent-brain`, a location
-documented by both Codex and OpenCode. It writes only that skill and the selected
-harnesses' small marked bootstrap blocks. Existing unrelated global guidance is
+documented by both Codex and OpenCode. A first install verifies staged files
+before making the skill visible. After an interrupted install, rerun the same
+command. The installer records the locations of managed bootstrap blocks and
+updates them on subsequent runs. Existing unrelated global guidance is
 preserved; its initial contents are backed up alongside it before modification.
 It refuses to overwrite unmanaged skills, locally edited installed files, or a
 different configured brain root. No administrator rights or Python packages are
@@ -76,10 +78,14 @@ To move an existing brain while preserving its identity:
    its machine-local manifest records the existing `brain_id`.
 2. Move the whole folder, including `brain.json`, to an unused destination. Keep
    its contents intact; do not run `init` to create a replacement brain.
-3. Rebind the shared skill and every installed harness bootstrap explicitly:
+3. Rebind the shared skill. The installer updates every recorded, still-managed
+   bootstrap, including harnesses omitted from the command. On the first upgrade
+   from an older installer it recognizes existing blocks at the configured paths.
+   If you previously changed a harness configuration directory, use its original
+   environment setting for that upgrade so the old block can be found.
 
    ```text
-   python agent-brain/scripts/install.py --brain "<new folder>" --previous-root "<old folder>" --bootstrap codex opencode
+   python agent-brain/scripts/install.py --brain "<new folder>" --previous-root "<old folder>"
    ```
 
 4. Check explicit task paths and any `AGENT_BRAIN_ROOT` overrides. Start fresh
@@ -89,9 +95,10 @@ To move an existing brain while preserving its identity:
 
 `--previous-root` authorizes rebinding the same recorded brain, not switching to
 an unrelated one. The installer compares identities before modifying configuration.
-It updates the shared root config and selected bootstrap blocks; it does not move
-the folder itself or change sandbox permissions. Include Claude's bootstrap when
-Claude is actually installed. Existing unrelated guidance is preserved.
+Use `--dry-run` to inspect the managed paths and planned changes. Use
+`--bootstrap` to enroll another harness. A manually removed block stays disabled
+unless you explicitly select that harness again. Separately installed native skill
+copies, including an optional Claude copy, need their own root config updated.
 
 ## Automatic retrieval and saving
 

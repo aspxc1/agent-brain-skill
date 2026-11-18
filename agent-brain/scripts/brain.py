@@ -4,6 +4,7 @@ import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
+from itertools import islice, zip_longest
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -161,8 +162,9 @@ def read_note(root, relative, max_chars):
         raise ValueError('Only Markdown memory notes may be read.')
     data = path.read_bytes()
     text = data.decode('utf-8-sig')
-    return {'path': relative, 'sha256': digest(data), 'content': text[:max_chars],
-            'truncated': len(text) > max_chars}
+    truncated = max_chars is not None and len(text) > max_chars
+    return {'path': relative, 'sha256': None if truncated else digest(data),
+            'content': text[:max_chars], 'truncated': truncated}
 
 
 def publish(root, args):
@@ -180,30 +182,69 @@ def publish(root, args):
     return {'path': args.target, 'sha256': digest(body.encode('utf-8'))}
 
 
-def search(root, args):
-    terms = args.query.casefold().split()
-    candidates = [root / 'profile.md', root / 'practices.md', root / 'mistakes.md']
-    candidates += sorted((root / 'projects').glob('*/overview.md'))
-    if args.include_pending:
-        candidates += sorted((root / 'inbox').glob('*/*.md'), reverse=True)
-    matches = []
+def show(root):
+    projects = []
+    for overview in sorted((root / 'projects').glob('*/overview.md')):
+        path = confined(root, overview.relative_to(root).as_posix())
+        if path.is_file():
+            projects.append({'slug': overview.parent.name, 'overview': str(path)})
+    start = confined(root, 'START.md')
+    return {'root': str(root), 'start': str(start) if start.is_file() else None, 'projects': projects}
+
+
+def search_notes(root, candidates, terms, project):
     for path in candidates:
         rel = path.relative_to(root).as_posix()
-        if args.project and rel.startswith(('projects/', 'inbox/')) and rel.split('/')[1] != args.project:
+        if project and rel.startswith(('projects/', 'inbox/')) and rel.split('/')[1] != project:
             continue
         path = confined(root, rel)
         if not path.is_file():
             continue
         text = path.read_text(encoding='utf-8-sig')
-        haystack = (rel + '\n' + text).casefold()
-        if all(term in haystack for term in terms):
-            excerpt = next((line for line in text.splitlines()
-                            if any(term in line.casefold() for term in terms)), '')
-            matches.append({'path': rel, 'excerpt': excerpt[:240],
-                            'pending': rel.startswith('inbox/')})
-        if len(matches) >= args.limit:
-            break
-    return matches
+        # Each level-two heading starts a separate lesson in the shared register.
+        sections = re.split(r'(?m)(?=^##[ \t]+)', text) if rel == 'mistakes.md' else [text]
+        for section in sections:
+            if not section.strip():
+                continue
+            haystack = (rel + '\n' + section).casefold()
+            if not all(term in haystack for term in terms):
+                continue
+            # Search provenance as well, but show the human-readable passage.
+            body = section
+            if body.startswith('---\n') and '\n---\n' in body[4:]:
+                body = body.split('\n---\n', 1)[1]
+            heading = ''
+            best_heading = ''
+            passage = ''
+            best_score = -1
+            for line in body.splitlines():
+                if line.startswith('#'):
+                    heading = line.lstrip('#').strip()
+                    continue
+                if not line.strip():
+                    continue
+                score = sum(term in line.casefold() for term in terms)
+                if score > best_score:
+                    passage, best_heading, best_score = line.strip(), heading, score
+            offsets = [passage.casefold().find(term) for term in terms if term in passage.casefold()]
+            start = max(0, min(offsets) - 60) if offsets else 0
+            yield {'path': rel, 'heading': best_heading if passage else heading,
+                   'excerpt': (passage or heading)[start:start + 240],
+                   'pending': rel.startswith('inbox/')}
+
+
+def search(root, args):
+    terms = args.query.casefold().split()
+    candidates = [root / 'profile.md', root / 'practices.md', root / 'mistakes.md']
+    candidates += sorted((root / 'projects').glob('*/overview.md'))
+    curated = search_notes(root, candidates, terms, args.project)
+    if not args.include_pending:
+        return list(islice(curated, args.limit))
+    # Capture filenames begin with UTC time. Sort across projects by filename.
+    inbox = sorted((root / 'inbox').glob('*/*.md'), key=lambda path: path.name, reverse=True)
+    pending = search_notes(root, inbox, terms, args.project)
+    mixed = (hit for pair in zip_longest(pending, curated) for hit in pair if hit is not None)
+    return list(islice(mixed, args.limit))
 
 
 def positive_bound(value):
@@ -219,9 +260,12 @@ def main():
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('init', help='Create an empty brain without overwriting existing notes.')
     sub.add_parser('status', help='Show note counts, configured root, and lock presence.')
+    sub.add_parser('show', help='List the brain folder, start page, and saved project overviews.')
     read = sub.add_parser('read', help='Read a note and its revision hash.')
     read.add_argument('path')
-    read.add_argument('--max-chars', type=positive_bound, default=12000)
+    size = read.add_mutually_exclusive_group()
+    size.add_argument('--max-chars', type=positive_bound, default=12000)
+    size.add_argument('--full', action='store_true', help='Read the whole note before merging edits.')
     find = sub.add_parser('search', help='Search curated notes; pending contributions are opt-in.')
     find.add_argument('query')
     find.add_argument('--project')
@@ -244,7 +288,9 @@ def main():
         else:
             require_brain(root)
             if args.command == 'read':
-                result = read_note(root, args.path, args.max_chars)
+                result = read_note(root, args.path, None if args.full else args.max_chars)
+            elif args.command == 'show':
+                result = show(root)
             elif args.command == 'search':
                 result = search(root, args)
             elif args.command == 'capture':

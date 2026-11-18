@@ -36,7 +36,7 @@ subagents, use the same reader, contributor, and curator roles sequentially.
 
 ## Publishing a canonical note
 
-1. Read the latest destination with `brain.py read <relative-path>`; retain its
+1. Read the complete destination with `brain.py read <relative-path> --full` and retain its
    `sha256`. For a new overview whose file does not exist, use `missing`.
 2. Prepare the complete merged Markdown in a scratch file. Include source IDs and
    preserve existing content unrelated to the new findings.

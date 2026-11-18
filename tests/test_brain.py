@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 CLI = REPO / 'agent-brain' / 'scripts' / 'brain.py'
@@ -185,6 +186,77 @@ class BrainTests(unittest.TestCase):
         self.assertTrue(mistakes.is_file())
         self.assertEqual((self.root / 'profile.md').read_bytes(), profile_before)
 
+    def test_only_complete_reads_supply_a_publishable_revision(self):
+        self.init()
+        path = self.root / 'profile.md'
+        original = 'a' * 13000 + '\nA decision at the end.\n'
+        path.write_bytes(original.encode('utf-8'))
+        preview = json.loads(self.run_cli('read', 'profile.md').stdout)
+        self.assertTrue(preview['truncated'])
+        self.assertIsNone(preview.get('sha256'))
+        full = json.loads(self.run_cli('read', 'profile.md', '--full').stdout)
+        self.assertEqual(full['content'], original)
+        self.assertFalse(full['truncated'])
+        self.run_cli('publish', 'profile.md', '--expected-sha', full['sha256'],
+                     '--body-file', str(self.body(full['content'] + 'One more decision.')))
+        self.assertIn('A decision at the end.', path.read_text(encoding='utf-8'))
+
+    def test_register_search_returns_matching_lesson_and_passage(self):
+        self.init()
+        (self.root / 'mistakes.md').write_text(
+            '# Lessons\n## Lighthouse\nRepair the layout.\n'
+            '## Gallery\nCheck migration order.\n', encoding='utf-8')
+        self.assertEqual(json.loads(self.run_cli('search', 'lighthouse migration').stdout), [])
+        hit, = json.loads(self.run_cli('search', 'gallery migration').stdout)
+        self.assertEqual(hit['heading'], 'Gallery')
+        self.assertIn('migration order', hit['excerpt'])
+
+    def test_recent_handoffs_survive_a_small_result_limit_across_projects(self):
+        self.init()
+        for project in ('alpha', 'zulu'):
+            overview = self.root / 'projects' / project / 'overview.md'
+            overview.parent.mkdir()
+            overview.write_text('deployment', encoding='utf-8')
+            inbox = self.root / 'inbox' / project
+            inbox.mkdir()
+            day = '02' if project == 'alpha' else '01'
+            (inbox / f'202601{day}T120000Z-worker.md').write_text('deployment', encoding='utf-8')
+        hits = json.loads(self.run_cli('search', 'deployment', '--include-pending', '--limit', '2').stdout)
+        self.assertTrue(any(hit['path'].startswith('inbox/alpha/') for hit in hits))
+        self.assertTrue(any(not hit['pending'] for hit in hits))
+
+    def test_show_lists_absolute_clickable_targets_without_needing_note_contents(self):
+        self.init()
+        self.assertEqual(json.loads(self.run_cli('show').stdout)['projects'], [])
+        target = self.root / 'projects' / 'demo' / 'overview.md'
+        target.parent.mkdir()
+        target.write_text('Private note contents', encoding='utf-8')
+        result = self.run_cli('show').stdout
+        shown = json.loads(result)
+        self.assertEqual(Path(shown['root']), self.root)
+        self.assertEqual(Path(shown['start']), self.root / 'START.md')
+        self.assertEqual(shown['projects'], [{'slug': 'demo', 'overview': str(target)}])
+        self.assertNotIn('Private note contents', result)
+
+    def test_first_install_can_retry_after_a_resource_write_fails(self):
+        self.init()
+        home = self.base / 'home'
+        with patch.object(sys, 'path', [str(INSTALL.parent), *sys.path]):
+            import install
+        original_write = install.atomic_write
+        def fail_resource(path, content):
+            if path.name == 'brain.py':
+                raise OSError('simulated interrupted install')
+            original_write(path, content)
+        args = [str(INSTALL), '--brain', str(self.root), '--home', str(home), '--bootstrap', 'codex']
+        with patch.object(sys, 'argv', args), patch.object(install, 'atomic_write', fail_resource):
+            self.assertEqual(install.main(), 2)
+        dest = home / '.agents' / 'skills' / 'agent-brain'
+        self.assertFalse(dest.exists())
+        subprocess.run([sys.executable, *args], capture_output=True, check=True)
+        self.assertTrue((dest / 'install.local.json').is_file())
+        self.assertTrue((home / '.codex' / 'AGENTS.md').is_file())
+
     def test_unicode_memory_round_trips_with_ascii_console(self):
         self.init()
         text = 'Project summary: \u0645\u0644\u062e\u0635 \u0627\u0644\u0645\u0634\u0631\u0648\u0639 \u2014 \u5b8c\u6210\n'
@@ -239,7 +311,8 @@ class BrainTests(unittest.TestCase):
         original.rename(moved)
         refused = subprocess.run(command + ['--brain', str(moved)], text=True, capture_output=True)
         self.assertNotEqual(refused.returncode, 0)
-        rebound = subprocess.run(command + ['--brain', str(moved), '--previous-root', str(original)],
+        rebound = subprocess.run([sys.executable, str(INSTALL), '--home', str(home), '--bootstrap', 'codex',
+                                  '--brain', str(moved), '--previous-root', str(original)],
                                  text=True, capture_output=True)
         self.assertEqual(rebound.returncode, 0, rebound.stderr)
         skill = home / '.agents' / 'skills' / 'agent-brain'
@@ -268,6 +341,32 @@ class BrainTests(unittest.TestCase):
         self.assertIn('identity', refused.stderr.lower())
         config = home / '.agents' / 'skills' / 'agent-brain' / 'brain.local.json'
         self.assertEqual(Path(json.loads(config.read_text())['root']), self.root.resolve())
+
+    def test_upgrade_discovers_existing_legacy_blocks_and_preserves_manual_opt_out(self):
+        self.init()
+        home = self.base / 'home'
+        cli = [sys.executable, str(INSTALL), '--home', str(home)]
+        subprocess.run(cli + ['--brain', str(self.root), '--bootstrap', 'codex', 'opencode'],
+                       check=True, capture_output=True)
+        manifest = home / '.agents/skills/agent-brain/install.local.json'
+        legacy = json.loads(manifest.read_text())
+        legacy.pop('bootstrap_paths', None)
+        manifest.write_text(json.dumps(legacy), encoding='utf-8')
+        claude = home / '.claude/CLAUDE.md'
+        claude.parent.mkdir()
+        claude.write_text('User guidance only.\n', encoding='utf-8')
+        moved = self.base / 'moved'
+        self.root.rename(moved)
+        subprocess.run(cli + ['--brain', str(moved), '--previous-root', str(self.root)],
+                       check=True, capture_output=True)
+        rules = home / '.config/opencode/AGENTS.md'
+        self.assertIn(str(moved), rules.read_text())
+        self.assertIn(str(rules), json.loads(manifest.read_text())['bootstrap_paths'])
+        self.assertEqual(claude.read_text(), 'User guidance only.\n')
+        rules.write_text('Opted out.\n', encoding='utf-8')
+        subprocess.run(cli + ['--brain', str(moved)], check=True, capture_output=True)
+        self.assertEqual(rules.read_text(), 'Opted out.\n')
+        self.assertNotIn(str(rules), json.loads(manifest.read_text())['bootstrap_paths'])
 
 
 if __name__ == '__main__':
