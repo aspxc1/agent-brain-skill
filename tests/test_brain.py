@@ -368,6 +368,48 @@ class BrainTests(unittest.TestCase):
         self.assertEqual(rules.read_text(), 'Opted out.\n')
         self.assertNotIn(str(rules), json.loads(manifest.read_text())['bootstrap_paths'])
 
+    def test_install_supports_antigravity_bootstrap_and_custom_skill_dir(self):
+        self.init()
+        home = self.base / 'ag-home'
+        gemini_md = home / '.gemini' / 'GEMINI.md'
+        gemini_md.parent.mkdir(parents=True)
+        gemini_md.write_text('Existing Antigravity guidance.\n', encoding='utf-8')
+        skill_dir = home / '.gemini' / 'skills' / 'agent-brain'
+        p = subprocess.run([sys.executable, str(INSTALL), '--brain', str(self.root),
+                            '--home', str(home), '--skill-dir', str(skill_dir),
+                            '--bootstrap', 'antigravity'],
+                           text=True, capture_output=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertTrue((skill_dir / 'SKILL.md').is_file())
+        self.assertEqual(Path(json.loads((skill_dir / 'brain.local.json').read_text())['root']), self.root.resolve())
+        text = gemini_md.read_text(encoding='utf-8')
+        self.assertTrue(text.startswith('Existing Antigravity guidance.\n'))
+        self.assertIn(str(skill_dir / 'SKILL.md'), text)
+        self.assertIn(str(self.root.resolve()), text)
+        # Rebinding a moved brain updates GEMINI.md too.
+        moved = self.base / 'ag-moved-brain'
+        self.root.rename(moved)
+        rebind = subprocess.run([sys.executable, str(INSTALL), '--brain', str(moved),
+                                 '--previous-root', str(self.root), '--home', str(home),
+                                 '--skill-dir', str(skill_dir)],
+                                text=True, capture_output=True)
+        self.assertEqual(rebind.returncode, 0, rebind.stderr)
+        updated = gemini_md.read_text(encoding='utf-8')
+        self.assertIn(str(moved.resolve()), updated)
+        self.assertNotIn(str(self.root.resolve()), updated)
+
+    def test_install_refuses_skill_dir_overlapping_brain_or_source(self):
+        self.init()
+        home = self.base / 'ag-home'
+        inside_brain = subprocess.run([sys.executable, str(INSTALL), '--brain', str(self.root),
+                                       '--home', str(home), '--skill-dir', str(self.root / 'skill')],
+                                      text=True, capture_output=True)
+        self.assertNotEqual(inside_brain.returncode, 0)
+        inside_source = subprocess.run([sys.executable, str(INSTALL), '--brain', str(self.root),
+                                        '--home', str(home), '--skill-dir', str(REPO / 'agent-brain' / 'nested')],
+                                       text=True, capture_output=True)
+        self.assertNotEqual(inside_source.returncode, 0)
+
 
 if __name__ == '__main__':
     unittest.main()

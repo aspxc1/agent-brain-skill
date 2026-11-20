@@ -59,7 +59,7 @@ def plan_bootstraps(rule_paths, selected, old, dest, brain):
     managed = []
     updates = []
     for path in sorted(candidates):
-        if not path.is_absolute() or path.name not in ('AGENTS.md', 'CLAUDE.md'):
+        if not path.is_absolute() or path.name not in ('AGENTS.md', 'CLAUDE.md', 'GEMINI.md'):
             raise ValueError(f'Unexpected managed bootstrap path: {path}')
         if path.is_symlink():
             if path in requested or path in recorded:
@@ -96,7 +96,8 @@ def main():
     p.add_argument('--brain', required=True, help='Existing local brain, separate from the skill repository.')
     p.add_argument('--previous-root', help='Explicit old root after moving the same brain; its recorded identity must match.')
     p.add_argument('--home', help='Override the user home for isolated testing or portable installation.')
-    p.add_argument('--bootstrap', nargs='*', choices=('codex', 'opencode', 'claude'), default=[])
+    p.add_argument('--skill-dir', help='Override the installed skill directory (defaults to ~/.agents/skills/agent-brain).')
+    p.add_argument('--bootstrap', nargs='*', choices=('codex', 'opencode', 'claude', 'antigravity'), default=[])
     p.add_argument('--dry-run', action='store_true')
     args = p.parse_args()
     try:
@@ -106,9 +107,12 @@ def main():
         home = Path(args.home).expanduser().resolve() if args.home else Path.home().resolve()
         codex_home = Path(os.environ.get('CODEX_HOME', str(home / '.codex'))).expanduser().resolve() if not args.home else home / '.codex'
         config_home = Path(os.environ.get('XDG_CONFIG_HOME', str(home / '.config'))).expanduser().resolve() if not args.home else home / '.config'
-        dest = safe_destination(home, '.agents/skills/agent-brain')
-        if dest == SOURCE or SOURCE.is_relative_to(dest):
-            raise ValueError('Run the installer from the source repository, not from the installed copy.')
+        gemini_home = Path(os.environ.get('GEMINI_HOME', str(home / '.gemini'))).expanduser().resolve() if not args.home else home / '.gemini'
+        dest = Path(args.skill_dir).expanduser().resolve() if args.skill_dir else safe_destination(home, '.agents/skills/agent-brain')
+        if dest == SOURCE or SOURCE.is_relative_to(dest) or dest.is_relative_to(SOURCE):
+            raise ValueError('Run the installer from the source repository into a separate skill directory.')
+        if dest == brain or brain.is_relative_to(dest) or dest.is_relative_to(brain):
+            raise ValueError('Keep the installed skill directory separate from the brain folder.')
         manifest_path = safe_destination(dest, 'install.local.json')
         old = json.loads(manifest_path.read_text(encoding='utf-8')) if manifest_path.exists() else {}
         if dest.exists() and any(dest.iterdir()) and not old:
@@ -136,7 +140,8 @@ def main():
                     raise ValueError(f'Locally edited installed file: {rel}. Preserve that edit in the source first.')
         rule_paths = {'codex': codex_home / 'AGENTS.md',
                       'opencode': config_home / 'opencode' / 'AGENTS.md',
-                      'claude': home / '.claude' / 'CLAUDE.md'}
+                      'claude': home / '.claude' / 'CLAUDE.md',
+                      'antigravity': gemini_home / 'GEMINI.md'}
         managed, updates = plan_bootstraps(rule_paths, args.bootstrap, old, dest, brain)
         report = {'skill': str(dest), 'brain': str(brain), 'brain_id': brain_id, 'files': len(files),
                   'bootstrap_paths': managed, 'bootstrap_updates': [str(x[0]) for x in updates],

@@ -65,10 +65,13 @@ the lock in place and report the blocker. Do not automatically kill processes.
 
 Use one directly shared local filesystem for simultaneously publishing agents.
 Ordinary cloud-sync folders and Git clones on separate machines do not share an
-atomic lock. For disconnected machines, let workers create unique contribution
-files, then sync those files before one designated machine curates canonical
-notes. Review provider conflict copies. A proper server-backed coordination
-service is a later option if distributed concurrent publication becomes needed.
+atomic lock. For disconnected machines or remote cloud VMs, let workers create
+unique contribution files, then sync those files before one designated machine
+curates canonical notes. If you explicitly choose a separate private Git
+repository for your vault, ignore `.brain.lock/` and `.*.tmp` so transient
+coordination files are never committed. Review provider conflict copies. A
+proper server-backed coordination service is a later option if distributed
+concurrent publication becomes needed.
 
 No cloud or Git memory synchronization is enabled by this skill. A private repo
 for skill code does not authorize uploading personal memories. Back up the brain

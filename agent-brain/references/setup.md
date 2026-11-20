@@ -46,14 +46,36 @@ Paths for bootstrap blocks:
 | Codex | `$CODEX_HOME/AGENTS.md`, or `~/.codex/AGENTS.md` |
 | OpenCode | `$XDG_CONFIG_HOME/opencode/AGENTS.md`, or `~/.config/opencode/AGENTS.md` |
 | Claude Code, when requested | `~/.claude/CLAUDE.md` |
+| Antigravity, when requested | `$GEMINI_HOME/GEMINI.md`, or `~/.gemini/GEMINI.md` |
 
 `--home` selects a different home for portable installs/tests and intentionally
-uses its `.codex` and `.config` folders rather than the host's environment overrides.
+uses its `.codex`, `.config`, and `.gemini` folders rather than the host's
+environment overrides. `--skill-dir` installs into a custom skill directory
+(such as `~/.gemini/skills/agent-brain`) instead of `~/.agents/skills/agent-brain`.
 
 Codex: invoke `$agent-brain` or ask to resume/remember a project. OpenCode: mention
 `@agent-brain`, or ask it to load the skill using its available skill tool. Start a
 fresh session if discovery does not refresh. Do not claim an installed skill was
 loaded by a harness until observed in that harness.
+
+## Antigravity
+
+- **Local Antigravity:** install with `--bootstrap antigravity` (updates
+  `~/.gemini/GEMINI.md`) and point `--brain` at your existing local folder. Pass
+  `--skill-dir ~/.gemini/skills/agent-brain` if you want the skill under
+  Antigravity's global skills folder instead of `~/.agents/skills/agent-brain`.
+- **Antigravity Cloud VM:** cloud VMs cannot access folders on your local
+  machine, and paths outside `~/.gemini` are ephemeral. Register the skill in
+  Antigravity (stored under `~/.gemini/skills/agent-brain/`, which persists
+  across cloud sessions). Do not confuse Antigravity's per-conversation
+  artifact directory (`~/.gemini/jetski/brain/...`) with your Agent Brain vault.
+- **Sharing a local brain with Antigravity Cloud:** the cleanest opt-in pattern
+  is placing your existing brain folder in its own **private** Git repository
+  (separate from `agent-brain-skill`, with `.brain.lock/` and `.*.tmp` in
+  `.gitignore`) and attaching that repo to your Antigravity project. Cloud
+  agents read canonical notes and capture immutable `inbox/<slug>/<id>.md` files
+  with `--harness antigravity` (which never collide across machines), while one
+  designated side pulls and curates canonical notes.
 
 ## Claude Code later
 
