@@ -51,7 +51,7 @@ Paths for bootstrap blocks:
 `--home` selects a different home for portable installs/tests and intentionally
 uses its `.codex`, `.config`, and `.gemini` folders rather than the host's
 environment overrides. `--skill-dir` installs into a custom skill directory
-(such as `~/.gemini/skills/agent-brain`) instead of `~/.agents/skills/agent-brain`.
+(such as `~/.gemini/config/skills/agent-brain`) instead of `~/.agents/skills/agent-brain`.
 
 Codex: invoke `$agent-brain` or ask to resume/remember a project. OpenCode: mention
 `@agent-brain`, or ask it to load the skill using its available skill tool. Start a
@@ -60,22 +60,12 @@ loaded by a harness until observed in that harness.
 
 ## Antigravity
 
-- **Local Antigravity:** install with `--bootstrap antigravity` (updates
-  `~/.gemini/GEMINI.md`) and point `--brain` at your existing local folder. Pass
-  `--skill-dir ~/.gemini/skills/agent-brain` if you want the skill under
-  Antigravity's global skills folder instead of `~/.agents/skills/agent-brain`.
-- **Antigravity Cloud VM:** cloud VMs cannot access folders on your local
-  machine, and paths outside `~/.gemini` are ephemeral. Register the skill in
-  Antigravity (stored under `~/.gemini/skills/agent-brain/`, which persists
-  across cloud sessions). Do not confuse Antigravity's per-conversation
-  artifact directory (`~/.gemini/jetski/brain/...`) with your Agent Brain vault.
-- **Sharing a local brain with Antigravity Cloud:** the cleanest opt-in pattern
-  is placing your existing brain folder in its own **private** Git repository
-  (separate from `agent-brain-skill`, with `.brain.lock/` and `.*.tmp` in
-  `.gitignore`) and attaching that repo to your Antigravity project. Cloud
-  agents read canonical notes and capture immutable `inbox/<slug>/<id>.md` files
-  with `--harness antigravity` (which never collide across machines), while one
-  designated side pulls and curates canonical notes.
+- **Local Antigravity:** point `--brain` at your existing local folder and pass
+  `--skill-dir ~/.gemini/config/skills/agent-brain` to install the skill under
+  Antigravity's global skills folder (optionally add `--bootstrap antigravity` to
+  update `~/.gemini/GEMINI.md`). Do not confuse Antigravity's per-conversation
+  artifact directory (`~/.gemini/antigravity/brain/...`) with your Agent Brain
+  vault.
 
 ## Claude Code later
 

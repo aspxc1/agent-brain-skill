@@ -15,18 +15,13 @@ Resolve the brain using an explicit task path, then `AGENT_BRAIN_ROOT`, then thi
 skill's `brain.local.json`. The helper follows that order. If none is configured,
 ask for the intended folder; do not silently create competing brains. In
 Antigravity, do not treat the per-conversation artifact directory
-(`~/.gemini/jetski/brain/...`) as the Agent Brain vault. For first setup,
+(`~/.gemini/antigravity/brain/...` or `~/.gemini/jetski/brain/...`) as the Agent Brain vault. For first setup,
 relocation, or a new harness, read [setup](references/setup.md).
 
 Paths below are relative to this skill directory. Use an available Python 3.10+
 interpreter (`python`, `python3`, or `py -3`), checking it in the actual environment.
-When loaded through a skill registry without a working skill directory (such as
-Antigravity Cloud), run `scripts/brain.py` from `~/.gemini/skills/agent-brain/`
-or `~/.agents/skills/agent-brain/` if present, or fetch `scripts/brain.py` via
-`get_skill_resources` into a scratch directory.
-If the configured brain root is a user-managed Git repository, run
-`git pull --ff-only` before reading or curating, and commit and push new `inbox/`
-contributions (or curated updates when acting as sole curator) after saving.
+When invoked without a working skill directory, run `scripts/brain.py` from
+`~/.gemini/config/skills/agent-brain/` or `~/.agents/skills/agent-brain/` if present.
 For "show me my brain", "where is it?" or a saved-project listing, run
 `python scripts/brain.py show` (pass an explicit root before `show` if supplied).
 Show the folder and clickable local links to the returned start page and project
