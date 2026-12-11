@@ -1,6 +1,6 @@
 # Agent Brain skill
 
-Portable Markdown persistent memory system for compatible and shared across different coding agents. The private repository contains skill
+Portable Markdown persistent memory system compatible and shared across different coding agents. The private repository contains skill
 code, templates, and tests. Your actual memories live in a separate local folder.
 
 ## What it remembers
